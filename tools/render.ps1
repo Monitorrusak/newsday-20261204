@@ -1,7 +1,8 @@
-# Renders entry.png: the world news of Friday 4 December 2026 in one picture.
+# Renders entry.png: the world news of Friday 4 December 2026 in one picture (version 2, 19 stories).
 # Usage (from the repository root):  powershell -ExecutionPolicy Bypass -File tools/render.ps1 [-Out entry.png] [-Preview preview300.png]
 # Pure .NET System.Drawing, flat shapes only. Non-ASCII characters are built with [char] so the
 # script reads the same under Windows PowerShell 5.1 whatever the file encoding.
+# Every text box is measured first: the script stops with an error rather than clip or overlap text.
 param(
   [string]$Out = (Join-Path (Split-Path -Parent $PSScriptRoot) 'entry.png'),
   [string]$Preview = ''
@@ -10,10 +11,11 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $W = 1024; $H = 1024
+$script:fitErrors = @()
 $dot   = [string][char]0x00B7      # middle dot
-$iacute = [string][char]0x00ED     # i acute
-$lq = [string][char]0x201C; $rq = [string][char]0x201D
-$minus = [string][char]0x2212
+$deg   = [string][char]0x00B0      # degree sign
+$minus = [string][char]0x2212      # minus sign
+$ndash = [string][char]0x2013
 
 function C([string]$hex) { [System.Drawing.ColorTranslator]::FromHtml($hex) }
 function Br([string]$hex) { New-Object System.Drawing.SolidBrush (C $hex) }
@@ -35,15 +37,6 @@ function RoundRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
   $gp.CloseFigure()
   return $gp
 }
-function TopRoundRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
-  $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
-  $d = 2 * $r
-  $gp.AddArc($x, $y, $d, $d, 180, 90)
-  $gp.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
-  $gp.AddLine($x + $w, $y + $h, $x, $y + $h)
-  $gp.CloseFigure()
-  return $gp
-}
 function Pts([float[]]$xy) {
   $list = New-Object 'System.Collections.Generic.List[System.Drawing.PointF]'
   for ($i = 0; $i -lt $xy.Length; $i += 2) { $list.Add((New-Object System.Drawing.PointF ($xy[$i], $xy[$i + 1]))) }
@@ -54,9 +47,33 @@ function Text([System.Drawing.Graphics]$g, [string]$s, $font, $brush, [float]$x,
   $fmt = New-Object System.Drawing.StringFormat
   $fmt.Trimming = 'None'
   $size = $g.MeasureString($s, $font, [int]$w, $fmt)
-  if ($size.Height -gt $maxH + 0.5) { throw "Text '$name' needs $([int]$size.Height)px but has $maxH px: $s" }
+  if ($size.Height -gt $maxH + 0.5) { $script:fitErrors += "Text '$name' needs $([int]$size.Height)px but has $maxH px: $s" }
   $g.DrawString($s, $font, $brush, (New-Object System.Drawing.RectangleF ($x, $y, $w, $maxH)), $fmt)
   return $size.Height
+}
+# One line of text that must fit in width $w; returns its width.
+function Line([System.Drawing.Graphics]$g, [string]$s, $font, $brush, [float]$x, [float]$y, [float]$w, [string]$name) {
+  $sw = $g.MeasureString($s, $font, 4000, [System.Drawing.StringFormat]::GenericTypographic).Width
+  if ($sw -gt $w) { $script:fitErrors += "Line '$name' is $([int]$sw)px wide but has $([int]$w)px: $s" }
+  $g.DrawString($s, $font, $brush, $x, $y, [System.Drawing.StringFormat]::GenericTypographic)
+  return $sw
+}
+
+# ---------- status labels ----------
+$statusColor = @{ CONFIRMED = '#2FA86A'; OFFICIAL = '#3B8FE0'; CLAIM = '#E8752A'; FORECAST = '#9B6BE0' }
+$fChip = F 10.5 'Bold'
+function ChipWidth($g, [string]$label) { $g.MeasureString($label, $fChip, 4000, [System.Drawing.StringFormat]::GenericTypographic).Width + 12 }
+function Chip($g, [string]$label, [float]$x, [float]$y) {
+  $chw = ChipWidth $g $label
+  $g.FillPath((Br $statusColor[$label]), (RoundRect $x $y $chw 17 8.5))
+  $g.DrawString($label, $fChip, (Br '#FFFFFF'), $x + 6, $y + 2.5, [System.Drawing.StringFormat]::GenericTypographic)
+  return $chw
+}
+function Badge($g, [string]$n, [float]$x, [float]$y, [float]$d, [float]$fs) {
+  $g.FillEllipse((Br '#F2B134'), $x, $y, $d, $d)
+  $sf = New-Object System.Drawing.StringFormat
+  $sf.Alignment = 'Center'; $sf.LineAlignment = 'Center'
+  $g.DrawString($n, (F $fs 'Bold'), (Br '#0E1726'), (New-Object System.Drawing.RectangleF ($x, ($y + 0.5), $d, $d)), $sf)
 }
 
 $bmp = New-Object System.Drawing.Bitmap ($W, $H, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
@@ -66,171 +83,214 @@ $g.TextRenderingHint = 'AntiAliasGridFit'
 $g.InterpolationMode = 'HighQualityBicubic'
 $g.PixelOffsetMode = 'HighQuality'
 
-# ---------- background and title block ----------
+$M = 22; $CW = $W - 2 * $M
+$card = Br '#18263D'; $white = Br '#FFFFFF'; $yellow = Br '#F2B134'
+$soft = Br '#C9D3E3'; $grey = Br '#8D9BB3'
+
+# ---------- header ----------
 $g.Clear((C '#0E1726'))
-$g.FillRectangle((Br '#F2B134'), 28, 30, 8, 112)
-$g.DrawString('WORLD NEWS IN ONE PICTURE', (F 20 'Bold'), (Br '#F2B134'), 48, 26)
-$g.DrawString('Friday, 4 December 2026', (F 62 'Bold'), (Br '#FFFFFF'), 42, 46)
-$g.DrawString("Six of the day's top stories, at a glance", (F 24), (Br '#B9C4D6'), 48, 120)
+$g.FillRectangle($yellow, $M, 18, 7, 92)
+[void](Line $g "WORLD NEWS IN ONE PICTURE  $dot  19 STORIES  $dot  5 CONTINENTS" (F 17 'Bold') $yellow ($M + 18) 16 640 'kicker')
+[void](Line $g 'Friday, 4 December 2026' (F 54 'Bold') $white ($M + 14) 31 636 'title')
+[void](Line $g 'Every story carries a status label and its sources. Numbers on the map match the stories.' (F 14) $soft ($M + 18) 104 640 'sub')
+# date-proof box
+$bx = 676; $bw = $W - $M - $bx
+$g.DrawPath((Pn '#F2B134' 2), (RoundRect $bx 18 $bw 96 10))
+[void](Line $g 'DATE CHECK' (F 13 'Bold') $yellow ($bx + 12) 26 ($bw - 24) 'dc1')
+[void](Text $g 'All 19 events happened, or were first reported, on Friday 4 Dec 2026 (UTC). Stories from other days are listed bottom right as left out.' (F 13.5) $white ($bx + 12) 44 ($bw - 24) 66 'dc2')
 
-# ---------- icons (each drawn in a 112 x 112 box at x,y) ----------
-function Icon-Tanker($g, [float]$x, [float]$y) {
-  # sea
-  $g.FillEllipse((Br '#D6E9F8'), $x + 2, $y + 6, 108, 104)
-  $wave = Pn '#2E86C1' 4
-  $g.DrawBezier($wave, $x + 8, $y + 86, $x + 22, $y + 78, $x + 34, $y + 94, $x + 50, $y + 86)
-  $g.DrawBezier($wave, $x + 50, $y + 86, $x + 64, $y + 78, $x + 78, $y + 94, $x + 104, $y + 86)
-  # hull and deckhouse
-  $g.FillPolygon((Br '#2C3E50'), (Pts @(($x + 10), ($y + 62), ($x + 102), ($y + 62), ($x + 92), ($y + 82), ($x + 20), ($y + 82))))
-  $g.FillRectangle((Br '#C0392B'), $x + 14, $y + 62, 84, 6)
-  $g.FillRectangle((Br '#ECF0F1'), $x + 74, $y + 42, 18, 20)
-  $g.FillRectangle((Br '#2C3E50'), $x + 82, $y + 32, 5, 10)
-  # explosion on the bow
-  $star = @()
-  for ($i = 0; $i -lt 16; $i++) {
-    $a = [math]::PI * 2 * $i / 16
-    $r = if ($i % 2 -eq 0) { 24 } else { 12 }
-    $star += ($x + 32 + $r * [math]::Cos($a)); $star += ($y + 50 + $r * [math]::Sin($a))
-  }
-  $g.FillPolygon((Br '#F39C12'), (Pts $star))
-  $g.FillEllipse((Br '#F7DC6F'), $x + 24, $y + 42, 16, 16)
-  # naval mine in the water
-  $mx = $x + 60; $my = $y + 98
-  $spike = Pn '#1B2631' 3
-  for ($i = 0; $i -lt 8; $i++) {
-    $a = [math]::PI * 2 * $i / 8
-    $g.DrawLine($spike, $mx, $my, $mx + 12 * [math]::Cos($a), $my + 12 * [math]::Sin($a))
-  }
-  $g.FillEllipse((Br '#1B2631'), $mx - 8, $my - 8, 16, 16)
-}
-function Icon-Jobs($g, [float]$x, [float]$y) {
-  $g.FillEllipse((Br '#DCE9F7'), $x + 2, $y + 2, 108, 108)
-  $g.DrawLine((Pn '#34495E' 3), $x + 18, $y + 88, $x + 96, $y + 88)
-  $g.FillRectangle((Br '#1F6FB2'), $x + 22, $y + 44, 14, 44)
-  $g.FillRectangle((Br '#1F6FB2'), $x + 42, $y + 36, 14, 52)
-  $g.FillRectangle((Br '#1F6FB2'), $x + 62, $y + 50, 14, 38)
-  $g.FillRectangle((Br '#C0392B'), $x + 82, $y + 84, 14, 4)
-  $arrow = Pn '#C0392B' 6
-  $g.DrawLine($arrow, $x + 24, $y + 26, $x + 84, $y + 64)
-  $g.FillPolygon((Br '#C0392B'), (Pts @(($x + 94), ($y + 72), ($x + 72), ($y + 70), ($x + 86), ($y + 52))))
-}
-function Icon-Fire($g, [float]$x, [float]$y) {
-  $g.FillEllipse((Br '#FBE5D6'), $x + 2, $y + 2, 108, 108)
-  # house
-  $g.FillPolygon((Br '#5D4037'), (Pts @(($x + 22), ($y + 58), ($x + 56), ($y + 30), ($x + 90), ($y + 58))))
-  $g.FillRectangle((Br '#8D6E63'), $x + 28, $y + 58, 56, 36)
-  $g.FillRectangle((Br '#3E2723'), $x + 50, $y + 72, 12, 22)
-  # flames
-  $g.FillPolygon((Br '#E74C3C'), (Pts @(($x + 60), ($y + 60), ($x + 66), ($y + 30), ($x + 74), ($y + 44), ($x + 80), ($y + 16), ($x + 92), ($y + 46), ($x + 96), ($y + 34), ($x + 100), ($y + 62))))
-  $g.FillPolygon((Br '#F5B041'), (Pts @(($x + 68), ($y + 62), ($x + 74), ($y + 46), ($x + 80), ($y + 52), ($x + 84), ($y + 34), ($x + 92), ($y + 54), ($x + 94), ($y + 62))))
-  $g.FillRectangle((Br '#2C3E50'), $x + 14, $y + 94, 84, 4)
-}
-function Icon-Atom($g, [float]$x, [float]$y) {
-  $g.FillEllipse((Br '#EBDEF0'), $x + 2, $y + 2, 108, 108)
-  $cx = $x + 56; $cy = $y + 56
-  $orbit = Pn '#7D3C98' 4
-  foreach ($ang in 0, 60, 120) {
-    $st = $g.Save()
-    $g.TranslateTransform($cx, $cy); $g.RotateTransform($ang)
-    $g.DrawEllipse($orbit, -42, -15, 84, 30)
-    $g.Restore($st)
-  }
-  $g.FillEllipse((Br '#7D3C98'), $cx - 8, $cy - 8, 16, 16)
-  # warning badge
-  $g.FillPolygon((Br '#F1C40F'), (Pts @(($x + 84), ($y + 70), ($x + 108), ($y + 110), ($x + 60), ($y + 110))))
-  $g.DrawPolygon((Pn '#1B2631' 2), (Pts @(($x + 84), ($y + 70), ($x + 108), ($y + 110), ($x + 60), ($y + 110))))
-  $g.FillRectangle((Br '#1B2631'), $x + 82, $y + 82, 4, 16)
-  $g.FillEllipse((Br '#1B2631'), $x + 81.5, $y + 101, 5, 5)
-}
-function Icon-Plane($g, [float]$x, [float]$y) {
-  $g.FillEllipse((Br '#D4EFDF'), $x + 2, $y + 2, 108, 108)
-  $st = $g.Save()
-  $g.TranslateTransform($x + 58, $y + 38); $g.RotateTransform(-12)
-  $body = Br '#566573'
-  $g.FillEllipse($body, -40, -7, 80, 14)
-  $g.FillPolygon($body, (Pts @(-6, -4, 10, -4, -8, -34, -18, -34)))
-  $g.FillPolygon($body, (Pts @(-6, 4, 10, 4, -8, 34, -18, 34)))
-  $g.FillPolygon($body, (Pts @(-34, -2, -28, -2, -36, -18, -42, -18)))
-  $g.FillEllipse((Br '#AED6F1'), 24, -4, 10, 6)
-  $g.Restore($st)
-  # leaflets falling
-  $leaf = Br '#FFFFFF'; $edge = Pn '#138D75' 2
-  foreach ($p in @(@(22, 64, 20), @(48, 78, -25), @(74, 70, 35), @(36, 92, -10), @(64, 96, 15), @(88, 90, -30))) {
-    $st = $g.Save()
-    $g.TranslateTransform($x + $p[0], $y + $p[1]); $g.RotateTransform($p[2])
-    $g.FillRectangle($leaf, -7, -9, 14, 18); $g.DrawRectangle($edge, -7, -9, 14, 18)
-    $g.Restore($st)
-  }
-}
-function Icon-Cannabis($g, [float]$x, [float]$y) {
-  $g.FillEllipse((Br '#D5F5E3'), $x + 2, $y + 2, 108, 108)
-  $cx = $x + 50; $cy = $y + 74
-  $leafBr = Br '#1E8449'
-  foreach ($l in @(@(0, 52), @(-32, 44), @(32, 44), @(-64, 34), @(64, 34), @(-96, 20), @(96, 20))) {
-    $st = $g.Save()
-    $g.TranslateTransform($cx, $cy); $g.RotateTransform($l[0])
-    $len = $l[1]
-    $g.FillPolygon($leafBr, (Pts @(0, 0, (-0.16 * $len), (-0.55 * $len), 0, (-$len), (0.16 * $len), (-0.55 * $len))))
-    $g.Restore($st)
-  }
-  $g.DrawLine((Pn '#145A32' 3), $cx, $cy, $cx, $cy + 24)
-  # "2A" badge
-  $g.FillEllipse((Br '#C0392B'), $x + 72, $y + 70, 38, 38)
-  $sf = New-Object System.Drawing.StringFormat
-  $sf.Alignment = 'Center'; $sf.LineAlignment = 'Center'
-  $g.DrawString('2A', (F 17 'Bold'), (Br '#FFFFFF'), (New-Object System.Drawing.RectangleF (($x + 72), ($y + 70), 38, 38)), $sf)
-}
-
-# ---------- the six stories ----------
-$stories = @(
-  @{ tag = "MIDDLE EAST $dot WAR"; color = '#C0392B'; icon = 'Icon-Tanker'
-     head = 'Iran says 3 tankers hit sea mines in the Strait of Hormuz'
-     body = 'Revolutionary Guards report blasts and fires since Thursday night; two more tankers turned back. Claim not independently verified.' },
-  @{ tag = "USA $dot ECONOMY"; color = '#1F6FB2'; icon = 'Icon-Jobs'
-     head = 'US economy unexpectedly lost 6,000 jobs in November'
-     body = 'Monthly Labor Dept report: economists had expected about +86,000. Unemployment rate edged down to 4.0%.' },
-  @{ tag = "INDONESIA $dot UNREST"; color = '#D35400'; icon = 'Icon-Fire'
-     head = 'Papua riots: police raise the death toll to 62'
-     body = '69 injured and more than 11,000 evacuated since Tuesday; 1,900 extra police sent to restore order.' },
-  @{ tag = "RUSSIA $dot NUCLEAR SITE"; color = '#7D3C98'; icon = 'Icon-Atom'
-     head = "Blast at Russia's top nuclear research centre kills 5"
-     body = 'A gunpowder charge exploded in a non-nuclear unit in Sarov; officials say radiation levels are normal.' },
-  @{ tag = "CUBA $dot POLITICS"; color = '#138D75'; icon = 'Icon-Plane'
-     head = 'Plane drops pro-democracy leaflets over Havana'
-     body = "Leaflets call for free elections; President D${iacute}az-Canel calls it a ${lq}flagrant violation${rq} of Cuban airspace." },
-  @{ tag = "WORLD $dot HEALTH"; color = '#1E8449'; icon = 'Icon-Cannabis'
-     head = "WHO cancer agency: smoking cannabis ${lq}probably${rq} causes cancer"
-     body = "In its first review of cannabis, IARC puts smoking it in Group 2A; smoked with tobacco it is Group 1." }
+# ---------- in numbers ----------
+$ny = 126; $nh = 60
+$g.FillPath($card, (RoundRect $M $ny $CW $nh 10))
+[void](Text $g "IN`nNUMBERS" (F 13 'Bold') $yellow ($M + 12) ($ny + 13) 80 40 'numsTitle')
+$nums = @(
+  @("${minus}6,000", 'US jobs in November'),
+  @('62', 'dead in Papua unrest'),
+  @('11,111', 'displaced in Papua'),
+  @('3', 'tankers hit (Iran claim)'),
+  @('23 yrs', "Yoon's reduced sentence"),
+  @("39${deg}C", 'Sydney forecast')
 )
-
-$mx = 28; $gap = 20; $top = 170
-$pw = ($W - 2 * $mx - $gap) / 2
-$ph = 250; $vgap = 16
-$white = Br '#FFFFFF'; $ink = Br '#14202E'; $grey = Br '#2E3A4B'
-$fTag = F 18 'Bold'; $fHead = F 25 'Bold'; $fBody = F 19
+$tx0 = $M + 96; $tw = ($M + $CW - $tx0) / 6
 for ($i = 0; $i -lt 6; $i++) {
-  $s = $stories[$i]
-  $col = $i % 2; $row = [math]::Floor($i / 2)
-  $px = $mx + $col * ($pw + $gap); $py = $top + $row * ($ph + $vgap)
-  $g.FillPath($white, (RoundRect $px $py $pw $ph 14))
-  $g.FillPath((Br $s.color), (TopRoundRect $px $py $pw 38 14))
-  $g.DrawString($s.tag, $fTag, $white, $px + 16, $py + 7)
-  $used = Text $g $s.head $fHead $ink ($px + 16) ($py + 46) ($pw - 28) 70 "head$i"
-  $iy = $py + 124
-  & $s.icon $g ($px + 14) $iy
-  [void](Text $g $s.body $fBody $grey ($px + 138) ($iy + 2) ($pw - 152) 112 "body$i")
+  $x = $tx0 + $i * $tw
+  $g.FillRectangle((Br '#2A3B57'), $x - 4, $ny + 10, 1.5, $nh - 20)
+  [void](Line $g $nums[$i][0] (F 25 'Bold') $white ($x + 6) ($ny + 5) ($tw - 10) "num$i")
+  [void](Line $g $nums[$i][1] (F 12) $soft ($x + 7) ($ny + 38) ($tw - 10) "numlbl$i")
 }
 
-# ---------- footer ----------
-$fy = $top + 3 * $ph + 2 * $vgap + 18
-$g.DrawString("Sources: Al Jazeera $dot NBC News $dot Reuters $dot AP $dot France 24 $dot IARC", (F 17), (Br '#B9C4D6'), 30, $fy)
-$pill = 'Events of Fri 4 Dec 2026'
-$fPill = F 17 'Bold'
-$pwid = $g.MeasureString($pill, $fPill).Width + 22
-$g.FillPath((Br '#F2B134'), (RoundRect ($W - 28 - $pwid) ($fy - 4) $pwid 32 16))
-$g.DrawString($pill, $fPill, (Br '#0E1726'), $W - 28 - $pwid + 11, $fy + 1)
+# ---------- lead stories (1-4) ----------
+$leads = @(
+  @{ n = '1'; tag = "MIDDLE EAST $dot IRAN WAR"; st = 'CLAIM'
+     head = "Iran's Guards say 3 tankers hit sea mines in the Strait of Hormuz"
+     why = 'Why it matters: a key oil route; the claim is not independently verified.'
+     src = 'Source: IRGC, via Al Jazeera, Al Arabiya, Reuters' },
+  @{ n = '2'; tag = "ASIA $dot INDONESIA"; st = 'OFFICIAL'
+     head = 'Papua unrest: police count 62 dead and 11,111 displaced'
+     why = 'Why it matters: riots spread from Wamena (39 dead); 69 injured.'
+     src = 'Source: Indonesian police, via CNN Indonesia, Republika, AP' },
+  @{ n = '3'; tag = "NORTH AMERICA $dot USA"; st = 'OFFICIAL'
+     head = 'US economy lost 6,000 jobs in November'
+     why = 'Why it matters: economists expected about +86,000; jobless rate 4.0%.'
+     src = 'Source: US Labor Department, via NBC News, Al Jazeera' },
+  @{ n = '4'; tag = "EUROPE $dot UKRAINE WAR"; st = 'CONFIRMED'
+     head = "About 40 nations vow a tougher clampdown on Russia's shadow fleet"
+     why = 'Why it matters: targets tankers Russia uses to get round oil sanctions.'
+     src = 'Source: Paris talks led by France and UK, via Al Jazeera, France 24, Euronews' }
+)
+$ly = $ny + $nh + 8; $lw = ($CW - 10) / 2; $lh = 136
+for ($i = 0; $i -lt 4; $i++) {
+  $s = $leads[$i]
+  $x = $M + ($i % 2) * ($lw + 10); $y = $ly + [math]::Floor($i / 2) * ($lh + 8)
+  $g.FillPath($card, (RoundRect $x $y $lw $lh 12))
+  $g.FillRectangle((Br $statusColor[$s.st]), $x, $y + 12, 4, $lh - 24)
+  Badge $g $s.n ($x + 12) ($y + 11) 30 17
+  $chw = ChipWidth $g $s.st
+  [void](Chip $g $s.st ($x + $lw - 12 - $chw) ($y + 13))
+  [void](Line $g $s.tag (F 13.5 'Bold') $yellow ($x + 52) ($y + 12) ($lw - 70 - $chw) "ltag$i")
+  [void](Text $g $s.head (F 21 'Bold') $white ($x + 50) ($y + 32) ($lw - 62) 58 "lhead$i")
+  [void](Line $g $s.why (F 13.5) $soft ($x + 52) ($y + 94) ($lw - 64) "lwhy$i")
+  [void](Line $g $s.src (F 11.5) $grey ($x + 52) ($y + 114) ($lw - 64) "lsrc$i")
+}
+
+# ---------- medium stories (5-13) ----------
+$mids = @(
+  @{ n = '5';  tag = 'RUSSIA';      st = 'OFFICIAL';  head = 'Blast at Sarov nuclear research centre kills 5; radiation normal'; src = 'Rosatom, via Reuters, NBC News' },
+  @{ n = '6';  tag = 'CUBA';        st = 'CONFIRMED'; head = 'Small plane drops leaflets over Havana urging free elections'; src = 'AP, Al Jazeera' },
+  @{ n = '7';  tag = 'WORLD HEALTH'; st = 'OFFICIAL'; head = "WHO cancer agency: smoking cannabis 'probably' causes cancer"; src = 'IARC, Reuters' },
+  @{ n = '8';  tag = 'USA';         st = 'CONFIRMED'; head = 'Ex-security adviser John Bolton sentenced to 6 months'; src = 'NBC News, Al Jazeera' },
+  @{ n = '9';  tag = 'SOUTH KOREA'; st = 'CONFIRMED'; head = "Court cuts ex-president Yoon's drone-case sentence to 23 years"; src = 'Yonhap, Korea Times' },
+  @{ n = '10'; tag = 'IRAQ';        st = 'CONFIRMED'; head = "Huge Baghdad crowd answers Sadr's call to pray for reform"; src = 'Al Jazeera, Arab News, The National' },
+  @{ n = '11'; tag = 'PHILIPPINES'; st = 'CONFIRMED'; head = 'VP Sara Duterte testifies at her impeachment trial'; src = 'Al Jazeera, Rappler' },
+  @{ n = '12'; tag = 'UK';          st = 'CONFIRMED'; head = 'King Charles and AI firms unveil 10 AI safety principles'; src = 'NBC News, The Next Web' },
+  @{ n = '13'; tag = 'AUSTRALIA';   st = 'FORECAST';  head = "Sydney heatwave: 39${deg}C forecast, west above 40${deg}C"; src = 'AP, Al Jazeera' }
+)
+$my = $ly + 2 * $lh + 8 + 8; $mw = ($CW - 16) / 3; $mh = 77
+for ($i = 0; $i -lt 9; $i++) {
+  $s = $mids[$i]
+  $x = $M + ($i % 3) * ($mw + 8); $y = $my + [math]::Floor($i / 3) * ($mh + 6)
+  $g.FillPath($card, (RoundRect $x $y $mw $mh 10))
+  Badge $g $s.n ($x + 8) ($y + 8) 22 12
+  $chw = ChipWidth $g $s.st
+  [void](Chip $g $s.st ($x + $mw - 8 - $chw) ($y + 7))
+  [void](Line $g $s.tag (F 11.5 'Bold') $yellow ($x + 37) ($y + 9) ($mw - 50 - $chw) "mtag$i")
+  [void](Text $g $s.head (F 14 'Bold') $white ($x + 35) ($y + 23) ($mw - 42) 39 "mhead$i")
+  [void](Line $g $s.src (F 10.5) $grey ($x + 37) ($y + 61) ($mw - 44) "msrc$i")
+}
+
+# ---------- map ----------
+$by = $my + 3 * $mh + 12 + 8
+$mapW = 480; $mapX = $M; $mapY = $by + 18; $mapH = 172
+[void](Line $g "WHERE IT HAPPENED  $dot  numbers = stories" (F 12 'Bold') $yellow ($M + 2) $by 470 'mapTitle')
+$g.FillPath((Br '#13233D'), (RoundRect $mapX $mapY $mapW $mapH 10))
+$lon0 = -130; $lon1 = 160; $lat0 = 74; $lat1 = -40
+function MX([float]$lon) { $script:mapX + ($lon - $script:lon0) / ($script:lon1 - $script:lon0) * $script:mapW }
+function MY([float]$lat) { $script:mapY + ($script:lat0 - $lat) / ($script:lat0 - $script:lat1) * $script:mapH }
+function Land([float[]]$ll) {
+  $xy = @()
+  for ($i = 0; $i -lt $ll.Length; $i += 2) { $xy += (MX $ll[$i]); $xy += (MY $ll[$i + 1]) }
+  $g.FillPolygon((Br '#2C4166'), (Pts $xy))
+}
+$clip = RoundRect $mapX $mapY $mapW $mapH 10
+$g.SetClip($clip)
+Land @(-168,66, -160,71, -140,70, -120,72, -95,74, -80,73, -62,60, -55,52, -66,45, -75,38, -81,31, -80,25, -82,29, -90,30, -97,26, -97,21, -90,21, -87,15, -83,9, -78,8, -85,12, -92,15, -105,20, -110,24, -117,33, -124,40, -125,48, -135,58, -150,60, -165,60)
+Land @(-55,82, -25,83, -20,72, -40,62, -52,65, -58,76)
+Land @(-78,8, -60,10, -50,0, -35,-6, -40,-22, -48,-28, -58,-38, -65,-48, -70,-55, -75,-50, -72,-30, -70,-18, -80,-5, -80,2)
+Land @(-84,22, -78,23, -74,20, -80,21)
+Land @(-10,36, -9,43, -2,44, -5,48, 2,51, 8,54, 10,58, 5,62, 15,69, 28,71, 40,67, 60,68, 60,50, 50,45, 40,41, 28,41, 26,38, 22,37, 18,40, 12,44, 8,44, 3,42, -5,36)
+Land @(-6,50, 2,51, -2,56, -5,58, -3,55)
+Land @(60,68, 80,73, 105,78, 140,72, 170,70, 180,66, 170,60, 160,52, 140,55, 135,43, 128,35, 122,40, 120,30, 110,20, 108,11, 104,2, 100,8, 98,16, 92,22, 80,8, 72,20, 66,25, 57,25, 52,28, 48,30, 56,24, 58,20, 52,15, 44,12, 40,20, 35,28, 35,33, 36,36, 28,41, 40,41, 50,45, 60,50)
+Land @(-17,21, -10,30, -5,36, 10,37, 20,32, 32,31, 35,28, 43,12, 51,12, 45,2, 40,-10, 40,-15, 35,-25, 20,-35, 15,-28, 12,-15, 13,-5, 9,4, -5,5, -15,10, -17,15)
+Land @(44,-25, 50,-15, 48,-25)
+Land @(114,-22, 122,-17, 130,-12, 137,-12, 142,-11, 146,-19, 153,-26, 150,-37, 140,-38, 132,-32, 118,-35, 115,-34)
+Land @(95,5, 106,-6, 100,-1)
+Land @(109,1, 117,7, 119,0, 116,-4, 110,-3)
+Land @(131,-1, 141,-3, 150,-10, 141,-9, 137,-5)
+Land @(105,-6, 114,-8, 106,-7)
+Land @(130,31, 136,34, 141,36, 142,43, 140,41, 135,35)
+Land @(120,18, 122,18, 124,12, 126,7, 122,8)
+$fCont = F 10.5 'Bold'; $contBr = Br '#7186A8'
+foreach ($c in @(@('NORTH AMERICA', -124, 69), @('EUROPE', 8, 66), @('AFRICA', 12, 10), @('ASIA', 88, 58), @('OCEANIA', 98, -27), @('S. AMERICA', -72, -12))) {
+  $g.DrawString($c[0], $fCont, $contBr, (MX $c[1]), (MY $c[2]), [System.Drawing.StringFormat]::GenericTypographic)
+}
+# pins: label, lon, lat, bubble offset dx, dy (pixels)
+$pins = @(
+  @('3 8 17', -77, 38.9, -38, -4), @('6', -82.4, 23.1, -18, 10),
+  @('12', -4.3, 55.4, -20, -8), @('4 7', 3, 47, -16, 14), @('5', 43.3, 54.9, 14, -12),
+  @('19', 34.4, 31.5, -20, 10), @('10', 44.4, 33.3, -4, -22), @('16', 51.4, 35.7, 16, -14), @('1', 56.3, 26.6, 16, 10),
+  @('18', 25.6, -34, 18, -6), @('15', 96.2, 16.8, -16, 12), @('14', 114.2, 22.3, -6, -18), @('11', 121, 14.6, 16, 4),
+  @('9', 127, 37.5, 14, -8), @('2', 138.9, -4.1, -16, 10), @('13', 151.2, -33.9, -18, -8)
+)
+$fPin = F 11 'Bold'; $leader = Pn '#F2B134' 1.3
+foreach ($p in $pins) {
+  $px = MX $p[1]; $py = MY $p[2]
+  $bxp = $px + $p[3]; $byp = $py + $p[4]
+  $g.DrawLine($leader, $px, $py, $bxp, $byp)
+  $g.FillEllipse($white, $px - 2.5, $py - 2.5, 5, 5)
+  $tw2 = $g.MeasureString($p[0], $fPin, 4000, [System.Drawing.StringFormat]::GenericTypographic).Width
+  $bw2 = [math]::Max(16, $tw2 + 8)
+  $g.FillPath($yellow, (RoundRect ($bxp - $bw2 / 2) ($byp - 8) $bw2 16 8))
+  $g.DrawString($p[0], $fPin, (Br '#0E1726'), $bxp - $tw2 / 2, $byp - 6.5, [System.Drawing.StringFormat]::GenericTypographic)
+}
+$g.ResetClip()
+
+# legend under the map
+$gy = $mapY + $mapH + 6
+$legend = @(
+  @('CONFIRMED', 'reported as fact by 2+ outlets'), @('OFFICIAL', 'figure or ruling from an authority'),
+  @('CLAIM', "one side's word, unverified"), @('FORECAST', 'a prediction')
+)
+for ($i = 0; $i -lt 4; $i++) {
+  $x = $M + ($i % 2) * 242; $y = $gy + [math]::Floor($i / 2) * 20
+  $chw = Chip $g $legend[$i][0] $x $y
+  [void](Line $g $legend[$i][1] (F 11.5) $soft ($x + $chw + 5) ($y + 2) (236 - $chw - 5) "leg$i")
+}
+
+# ---------- right column: briefs and left-out box ----------
+$rx = $M + $mapW + 12; $rw = $W - $M - $rx
+$briefs = @(
+  @{ n = '14'; st = 'CONFIRMED'; t = "Hong Kong: Abby Choi's ex-husband, in-laws guilty of murder"; src = 'Al Jazeera, NBC News' },
+  @{ n = '15'; st = 'CONFIRMED'; t = "Myanmar: rallies against UN court's Rohingya genocide ruling"; src = 'Al Jazeera, Arab News' },
+  @{ n = '16'; st = 'CONFIRMED'; t = "Tehran hosts ECO summit; Pakistan's Sharif urges diplomacy"; src = 'Al Jazeera, Business Recorder' },
+  @{ n = '17'; st = 'CONFIRMED'; t = 'US judge lets Kennedy Center close for 2-year renovation'; src = 'NBC News, Al Jazeera' },
+  @{ n = '18'; st = 'CONFIRMED'; t = "Cricket: SA's Pretorius, 20, youngest with tons in all formats"; src = 'Gqeberha v Bangladesh; ESPNcricinfo, Dhaka Tribune' },
+  @{ n = '19'; st = 'OFFICIAL';  t = 'Gaza: UN chief urges Israel to lift aid curbs as storms hit'; src = 'Euronews, Al Jazeera' }
+)
+[void](Line $g "IN BRIEF" (F 12 'Bold') $yellow ($rx + 2) $by 200 'briefTitle')
+$y = $by + 18
+$fBrief = F 12; $fBriefSrc = F 10.5
+foreach ($b in $briefs) {
+  Badge $g $b.n $rx ($y + 1) 18 10
+  $chw = Chip $g $b.st ($rx + 23) ($y + 1)
+  [void](Line $g $b.t $fBrief $white ($rx + 30 + $chw) ($y + 1) ($rw - 32 - $chw) "brief$($b.n)")
+  [void](Line $g $b.src $fBriefSrc $grey ($rx + 30 + $chw) ($y + 17) ($rw - 32 - $chw) "bsrc$($b.n)")
+  $y += 30
+}
+# date check: popular stories left out because they belong to another day
+$oy = $y + 1; $oh = $H - 7 - $oy
+$g.DrawPath((Pn '#E8752A' 1.5), (RoundRect $rx $oy $rw $oh 8))
+[void](Line $g "DATE CHECK $dot LEFT OUT (happened on another day)" (F 11.5 'Bold') (Br '#F5A25D') ($rx + 10) ($oy + 6) ($rw - 20) 'loTitle')
+$left = @(
+  "Kyiv daytime missile strikes $ndash Thu 3", "UN Horn of Africa famine alert $ndash Thu 3",
+  "41 elephants dead in Botswana $ndash Thu 3", "Trump's 63 pardons $ndash Thu 3",
+  "Nvidia CEO's Senate hearing $ndash Thu 3", "US Democrats reach 260 House seats $ndash Thu 3",
+  "Ethiopia presidency vote $ndash Thu 3", "Gambia's presidential election $ndash Sat 5"
+)
+$colW = ($rw - 20) / 2
+for ($i = 0; $i -lt $left.Count; $i++) {
+  $x = $rx + 10 + ($i % 2) * $colW; $yy = $oy + 23 + [math]::Floor($i / 2) * 14
+  [void](Line $g $left[$i] (F 10.5) $soft $x $yy ($colW - 4) "lo$i")
+}
+$need = $oy + 23 + 4 * 14 + 3
+if ($need -gt $oy + $oh) { $script:fitErrors += "left-out box needs $([int]$need) but ends at $([int]($oy + $oh))" }
+
+# footer: outlets used
+$fy = $gy + 42
+[void](Text $g 'Main sources: Al Jazeera, NBC News, Reuters, AP, France 24, Euronews, IARC; Indonesian outlets CNN Indonesia, Republika and CNBC Indonesia (Papua figures).' (F 10.5) $grey $M $fy $mapW ($H - 4 - $fy) 'footer')
 
 $g.Dispose()
+# Refuse to write an image in which any text did not fit (all problems listed at once).
+if ($script:fitErrors.Count -gt 0) { throw ("Text does not fit:`n" + ($script:fitErrors -join "`n")) }
 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
 Write-Output "wrote $Out"
 if ($Preview) {
