@@ -185,7 +185,7 @@ function Icon-Cannabis($g, [float]$x, [float]$y) {
 $stories = @(
   @{ tag = "MIDDLE EAST $dot WAR"; color = '#C0392B'; icon = 'Icon-Tanker'
      head = 'Iran says 3 tankers hit sea mines in the Strait of Hormuz'
-     body = 'Revolutionary Guards report blasts and fires since Thursday night; 2 more tankers turned back. Not independently verified.' },
+     body = 'Revolutionary Guards report blasts and fires since Thursday night; two more tankers turned back. Claim not independently verified.' },
   @{ tag = "USA $dot ECONOMY"; color = '#1F6FB2'; icon = 'Icon-Jobs'
      head = 'US economy unexpectedly lost 6,000 jobs in November'
      body = 'Monthly Labor Dept report: economists had expected about +86,000. Unemployment rate edged down to 4.0%.' },
@@ -200,7 +200,7 @@ $stories = @(
      body = "Leaflets call for free elections; President D${iacute}az-Canel calls it a ${lq}flagrant violation${rq} of Cuban airspace." },
   @{ tag = "WORLD $dot HEALTH"; color = '#1E8449'; icon = 'Icon-Cannabis'
      head = "WHO cancer agency: smoking cannabis ${lq}probably${rq} causes cancer"
-     body = 'IARC rates it Group 2A after a 20-expert review; cannabis smoked with tobacco is Group 1.' }
+     body = "In its first review of cannabis, IARC puts smoking it in Group 2A; smoked with tobacco it is Group 1." }
 )
 
 $mx = 28; $gap = 20; $top = 170
