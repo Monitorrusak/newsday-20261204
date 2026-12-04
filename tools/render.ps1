@@ -1,4 +1,4 @@
-# Renders entry.png: the world news of Friday 4 December 2026 in one picture (version 2, 19 stories).
+# Renders entry.png: the world news of Friday 4 December 2026 in one picture (version 3, 19 stories, 6 continents).
 # Usage (from the repository root):  powershell -ExecutionPolicy Bypass -File tools/render.ps1 [-Out entry.png] [-Preview preview300.png]
 # Pure .NET System.Drawing, flat shapes only. Non-ASCII characters are built with [char] so the
 # script reads the same under Windows PowerShell 5.1 whatever the file encoding.
@@ -90,7 +90,7 @@ $soft = Br '#C9D3E3'; $grey = Br '#8D9BB3'
 # ---------- header ----------
 $g.Clear((C '#0E1726'))
 $g.FillRectangle($yellow, $M, 18, 7, 92)
-[void](Line $g "WORLD NEWS IN ONE PICTURE  $dot  19 STORIES  $dot  5 CONTINENTS" (F 17 'Bold') $yellow ($M + 18) 16 640 'kicker')
+[void](Line $g "WORLD NEWS IN ONE PICTURE  $dot  19 STORIES  $dot  6 CONTINENTS" (F 17 'Bold') $yellow ($M + 18) 16 640 'kicker')
 [void](Line $g 'Friday, 4 December 2026' (F 54 'Bold') $white ($M + 14) 31 636 'title')
 [void](Line $g 'Every story carries a status label and its sources. Numbers on the map match the stories.' (F 14) $soft ($M + 18) 104 640 'sub')
 # date-proof box
@@ -108,7 +108,7 @@ $nums = @(
   @('62', 'dead in Papua unrest'),
   @('11,111', 'displaced in Papua'),
   @('3', 'tankers hit (Iran claim)'),
-  @('23 yrs', "Yoon's reduced sentence"),
+  @('~40', 'nations vs shadow fleet'),
   @("39${deg}C", 'Sydney forecast')
 )
 $tx0 = $M + 96; $tw = ($M + $CW - $tx0) / 6
@@ -123,22 +123,22 @@ for ($i = 0; $i -lt 6; $i++) {
 $leads = @(
   @{ n = '1'; tag = "MIDDLE EAST $dot IRAN WAR"; st = 'CLAIM'
      head = "Iran's Guards say 3 tankers hit sea mines in the Strait of Hormuz"
-     why = 'Why it matters: a key oil route; the claim is not independently verified.'
+     why = "Why it matters: about a fifth of the world's oil passes through Hormuz (US EIA). Iran's claim is not independently verified."
      src = 'Source: IRGC, via Al Jazeera, Al Arabiya, Reuters' },
-  @{ n = '2'; tag = "ASIA $dot INDONESIA"; st = 'OFFICIAL'
-     head = 'Papua unrest: police count 62 dead and 11,111 displaced'
-     why = 'Why it matters: riots spread from Wamena (39 dead); 69 injured.'
-     src = 'Source: Indonesian police, via CNN Indonesia, Republika, AP' },
+  @{ n = '2'; tag = "ASIA $dot INDONESIA $dot RIOTS AFTER A HOAX, POLICE SAY"; st = 'OFFICIAL'
+     head = 'Papua unrest: police count 62 dead, 69 hurt, 11,111 displaced'
+     why = 'Why it matters: police say a false post that 18 Papuan students died in Kendari fuelled the riots; 2 spreaders named suspects Friday.'
+     src = 'Source: Polri, via Kompas, kumparan, CNN Indonesia, Okezone' },
   @{ n = '3'; tag = "NORTH AMERICA $dot USA"; st = 'OFFICIAL'
-     head = 'US economy lost 6,000 jobs in November'
-     why = 'Why it matters: economists expected about +86,000; jobless rate 4.0%.'
+     head = 'US economy lost 6,000 jobs in November; unemployment is 4.0%'
+     why = 'Why it matters: forecasters expected a gain of about 86,000, so the report missed by roughly 92,000 jobs.'
      src = 'Source: US Labor Department, via NBC News, Al Jazeera' },
   @{ n = '4'; tag = "EUROPE $dot UKRAINE WAR"; st = 'CONFIRMED'
      head = "About 40 nations vow a tougher clampdown on Russia's shadow fleet"
-     why = 'Why it matters: targets tankers Russia uses to get round oil sanctions.'
+     why = "Why it matters: these tankers carry Russian oil around Western sanctions, and oil money helps pay for Russia's war."
      src = 'Source: Paris talks led by France and UK, via Al Jazeera, France 24, Euronews' }
 )
-$ly = $ny + $nh + 8; $lw = ($CW - 10) / 2; $lh = 136
+$ly = $ny + $nh + 8; $lw = ($CW - 10) / 2; $lh = 138
 for ($i = 0; $i -lt 4; $i++) {
   $s = $leads[$i]
   $x = $M + ($i % 2) * ($lw + 10); $y = $ly + [math]::Floor($i / 2) * ($lh + 8)
@@ -148,21 +148,21 @@ for ($i = 0; $i -lt 4; $i++) {
   $chw = ChipWidth $g $s.st
   [void](Chip $g $s.st ($x + $lw - 12 - $chw) ($y + 13))
   [void](Line $g $s.tag (F 13.5 'Bold') $yellow ($x + 52) ($y + 12) ($lw - 70 - $chw) "ltag$i")
-  [void](Text $g $s.head (F 21 'Bold') $white ($x + 50) ($y + 32) ($lw - 62) 58 "lhead$i")
-  [void](Line $g $s.why (F 13.5) $soft ($x + 52) ($y + 94) ($lw - 64) "lwhy$i")
-  [void](Line $g $s.src (F 11.5) $grey ($x + 52) ($y + 114) ($lw - 64) "lsrc$i")
+  [void](Text $g $s.head (F 20 'Bold') $white ($x + 50) ($y + 30) ($lw - 62) 56 "lhead$i")
+  [void](Text $g $s.why (F 12.5) $soft ($x + 50) ($y + 86) ($lw - 62) 35 "lwhy$i")
+  [void](Line $g $s.src (F 11.5) $grey ($x + 52) ($y + 121) ($lw - 64) "lsrc$i")
 }
 
 # ---------- medium stories (5-13) ----------
 $mids = @(
   @{ n = '5';  tag = 'RUSSIA';      st = 'OFFICIAL';  head = 'Blast at Sarov nuclear research centre kills 5; radiation normal'; src = 'Rosatom, via Reuters, NBC News' },
-  @{ n = '6';  tag = 'CUBA';        st = 'CONFIRMED'; head = 'Small plane drops leaflets over Havana urging free elections'; src = 'AP, Al Jazeera' },
-  @{ n = '7';  tag = 'WORLD HEALTH'; st = 'OFFICIAL'; head = "WHO cancer agency: smoking cannabis 'probably' causes cancer"; src = 'IARC, Reuters' },
-  @{ n = '8';  tag = 'USA';         st = 'CONFIRMED'; head = 'Ex-security adviser John Bolton sentenced to 6 months'; src = 'NBC News, Al Jazeera' },
-  @{ n = '9';  tag = 'SOUTH KOREA'; st = 'CONFIRMED'; head = "Court cuts ex-president Yoon's drone-case sentence to 23 years"; src = 'Yonhap, Korea Times' },
-  @{ n = '10'; tag = 'IRAQ';        st = 'CONFIRMED'; head = "Huge Baghdad crowd answers Sadr's call to pray for reform"; src = 'Al Jazeera, Arab News, The National' },
-  @{ n = '11'; tag = 'PHILIPPINES'; st = 'CONFIRMED'; head = 'VP Sara Duterte testifies at her impeachment trial'; src = 'Al Jazeera, Rappler' },
-  @{ n = '12'; tag = 'UK';          st = 'CONFIRMED'; head = 'King Charles and AI firms unveil 10 AI safety principles'; src = 'NBC News, The Next Web' },
+  @{ n = '6';  tag = 'UKRAINE';     st = 'OFFICIAL';  head = 'Overnight drones hit power sites in 3 regions; Kyiv mourns 13+ killed'; src = 'Ukraine PM via Ukrinform; Kyiv city via UNN' },
+  @{ n = '7';  tag = "S. AMERICA $dot MERCOSUR"; st = 'CONFIRMED'; head = "Mercosur summit: Lula says members' solo trade deals cross a 'red line'"; src = 'Montevideo; Reuters, AP, Euronews' },
+  @{ n = '8';  tag = 'WORLD HEALTH'; st = 'OFFICIAL'; head = "WHO cancer agency: smoking cannabis 'probably' causes cancer"; src = 'IARC, Reuters' },
+  @{ n = '9';  tag = 'USA';         st = 'CONFIRMED'; head = 'Ex-security adviser John Bolton sentenced to 6 months'; src = 'NBC News, Al Jazeera' },
+  @{ n = '10'; tag = 'SOUTH KOREA'; st = 'CONFIRMED'; head = "Court cuts ex-president Yoon's drone-case sentence to 23 years"; src = 'Yonhap, Korea Times' },
+  @{ n = '11'; tag = 'CUBA';        st = 'CONFIRMED'; head = 'Small plane drops leaflets over Havana urging free elections'; src = 'AP, Al Jazeera' },
+  @{ n = '12'; tag = 'IRAQ';        st = 'CONFIRMED'; head = "Huge Baghdad crowd answers Sadr's call to pray for reform"; src = 'Al Jazeera, Arab News, The National' },
   @{ n = '13'; tag = 'AUSTRALIA';   st = 'FORECAST';  head = "Sydney heatwave: 39${deg}C forecast, west above 40${deg}C"; src = 'AP, Al Jazeera' }
 )
 $my = $ly + 2 * $lh + 8 + 8; $mw = ($CW - 16) / 3; $mh = 77
@@ -210,16 +210,16 @@ Land @(105,-6, 114,-8, 106,-7)
 Land @(130,31, 136,34, 141,36, 142,43, 140,41, 135,35)
 Land @(120,18, 122,18, 124,12, 126,7, 122,8)
 $fCont = F 10.5 'Bold'; $contBr = Br '#7186A8'
-foreach ($c in @(@('NORTH AMERICA', -124, 69), @('EUROPE', 8, 66), @('AFRICA', 12, 10), @('ASIA', 88, 58), @('OCEANIA', 98, -27), @('S. AMERICA', -72, -12))) {
+foreach ($c in @(@('NORTH AMERICA', -124, 69), @('EUROPE', -22, 66), @('AFRICA', 12, 10), @('ASIA', 88, 58), @('OCEANIA', 98, -27), @('S. AMERICA', -72, -12))) {
   $g.DrawString($c[0], $fCont, $contBr, (MX $c[1]), (MY $c[2]), [System.Drawing.StringFormat]::GenericTypographic)
 }
 # pins: label, lon, lat, bubble offset dx, dy (pixels)
 $pins = @(
-  @('3 8 17', -77, 38.9, -38, -4), @('6', -82.4, 23.1, -18, 10),
-  @('12', -4.3, 55.4, -20, -8), @('4 7', 3, 47, -16, 14), @('5', 43.3, 54.9, 14, -12),
-  @('19', 34.4, 31.5, -20, 10), @('10', 44.4, 33.3, -4, -22), @('16', 51.4, 35.7, 16, -14), @('1', 56.3, 26.6, 16, 10),
-  @('18', 25.6, -34, 18, -6), @('15', 96.2, 16.8, -16, 12), @('14', 114.2, 22.3, -6, -18), @('11', 121, 14.6, 16, 4),
-  @('9', 127, 37.5, 14, -8), @('2', 138.9, -4.1, -16, 10), @('13', 151.2, -33.9, -18, -8)
+  @('3 9', -77, 38.9, -30, -4), @('11', -82.4, 23.1, -18, 10), @('7', -56.2, -34.9, 18, -4),
+  @('4 8 17', 3, 47, -26, 14), @('6', 30.5, 50.4, -4, -16), @('5', 43.3, 54.9, 16, -12),
+  @('19', 34.4, 31.5, -20, 10), @('12', 44.4, 33.3, -4, -22), @('16', 51.4, 35.7, 16, -14), @('1', 56.3, 26.6, 16, 10),
+  @('18', 25.6, -34, 18, -6), @('15', 96.2, 16.8, -16, 12), @('14', 121, 14.6, 16, 4),
+  @('10', 127, 37.5, 14, -8), @('2', 138.9, -4.1, -16, 10), @('13', 151.2, -33.9, -18, -8)
 )
 $fPin = F 11 'Bold'; $leader = Pn '#F2B134' 1.3
 foreach ($p in $pins) {
@@ -249,10 +249,10 @@ for ($i = 0; $i -lt 4; $i++) {
 # ---------- right column: briefs and left-out box ----------
 $rx = $M + $mapW + 12; $rw = $W - $M - $rx
 $briefs = @(
-  @{ n = '14'; st = 'CONFIRMED'; t = "Hong Kong: Abby Choi's ex-husband, in-laws guilty of murder"; src = 'Al Jazeera, NBC News' },
+  @{ n = '14'; st = 'CONFIRMED'; t = 'Philippines: VP Sara Duterte testifies at her impeachment trial'; src = 'Al Jazeera, Rappler' },
   @{ n = '15'; st = 'CONFIRMED'; t = "Myanmar: rallies against UN court's Rohingya genocide ruling"; src = 'Al Jazeera, Arab News' },
   @{ n = '16'; st = 'CONFIRMED'; t = "Tehran hosts ECO summit; Pakistan's Sharif urges diplomacy"; src = 'Al Jazeera, Business Recorder' },
-  @{ n = '17'; st = 'CONFIRMED'; t = 'US judge lets Kennedy Center close for 2-year renovation'; src = 'NBC News, Al Jazeera' },
+  @{ n = '17'; st = 'OFFICIAL';  t = "WEF board picks ECB chief Lagarde as chair, pending ECB approval"; src = 'WEF statement, Reuters, Al Jazeera' },
   @{ n = '18'; st = 'CONFIRMED'; t = "Cricket: SA's Pretorius, 20, youngest with tons in all formats"; src = 'Gqeberha v Bangladesh; ESPNcricinfo, Dhaka Tribune' },
   @{ n = '19'; st = 'OFFICIAL';  t = 'Gaza: UN chief urges Israel to lift aid curbs as storms hit'; src = 'Euronews, Al Jazeera' }
 )
@@ -271,22 +271,22 @@ $oy = $y + 1; $oh = $H - 7 - $oy
 $g.DrawPath((Pn '#E8752A' 1.5), (RoundRect $rx $oy $rw $oh 8))
 [void](Line $g "DATE CHECK $dot LEFT OUT (happened on another day)" (F 11.5 'Bold') (Br '#F5A25D') ($rx + 10) ($oy + 6) ($rw - 20) 'loTitle')
 $left = @(
-  "Kyiv daytime missile strikes $ndash Thu 3", "UN Horn of Africa famine alert $ndash Thu 3",
-  "41 elephants dead in Botswana $ndash Thu 3", "Trump's 63 pardons $ndash Thu 3",
-  "Nvidia CEO's Senate hearing $ndash Thu 3", "US Democrats reach 260 House seats $ndash Thu 3",
+  "Kendari hoax: 2 arrested $ndash Thu 3", "Kyiv strikes that killed 13 $ndash Wed 2, Thu 3",
+  "UN Horn of Africa famine alert $ndash Thu 3", "41 elephants dead in Botswana $ndash Thu 3",
+  "Trump's 63 pardons $ndash Thu 3", "US Democrats reach 260 House seats $ndash Thu 3",
   "Ethiopia presidency vote $ndash Thu 3", "Gambia's presidential election $ndash Sat 5"
 )
 $colW = ($rw - 20) / 2
 for ($i = 0; $i -lt $left.Count; $i++) {
-  $x = $rx + 10 + ($i % 2) * $colW; $yy = $oy + 23 + [math]::Floor($i / 2) * 14
+  $x = $rx + 10 + ($i % 2) * $colW; $yy = $oy + 22 + [math]::Floor($i / 2) * 13.5
   [void](Line $g $left[$i] (F 10.5) $soft $x $yy ($colW - 4) "lo$i")
 }
-$need = $oy + 23 + 4 * 14 + 3
+$need = $oy + 22 + 4 * 13.5 + 3
 if ($need -gt $oy + $oh) { $script:fitErrors += "left-out box needs $([int]$need) but ends at $([int]($oy + $oh))" }
 
 # footer: outlets used
 $fy = $gy + 42
-[void](Text $g 'Main sources: Al Jazeera, NBC News, Reuters, AP, France 24, Euronews, IARC; Indonesian outlets CNN Indonesia, Republika and CNBC Indonesia (Papua figures).' (F 10.5) $grey $M $fy $mapW ($H - 4 - $fy) 'footer')
+[void](Text $g 'Main sources: Reuters, AP, Al Jazeera, NBC News, Euronews, France 24, Ukrinform, IARC, WEF. Papua and the Kendari hoax: Indonesian police (Polri) via Kompas, kumparan, CNN Indonesia, Okezone.' (F 10.5) $grey $M $fy $mapW ($H - 4 - $fy) 'footer')
 
 $g.Dispose()
 # Refuse to write an image in which any text did not fit (all problems listed at once).
